@@ -1,44 +1,121 @@
 import { Egg, Leaf, Timer, TrendingUp } from 'lucide-react';
-import { useState } from 'react';
-import RecordHarvest from '../../harvest/pages/RecordHarvest';
+import { useState, useEffect } from 'react';
+import { supabase } from '../../../services/supabase';
+import { StatCard, StatGrid } from '../../../components/ui/StatCard';
+import RecordHarvest from '../../../components/harvest/RecordHarvest';
 
 const Dashboard = () => {
     const [isHarvestOpen, setIsHarvestOpen] = useState(false);
-    // Estos datos luego vendrán de tu base de datos (Supabase/Firebase)
-    const stats = [
+    const [stats, setStats] = useState([
         {
             title: "Huevos para Venta",
-            value: "145",
+            value: "0",
             unit: "unidades",
-            detail: "4.8 cartones listos",
-            icon: <Egg className="text-amber-600" />,
+            detail: "Cargando...",
+            icon: <Egg className="text-amber-600" size={20} />,
             bgColor: "bg-amber-100",
         },
         {
             title: "Próxima Eclosión",
-            value: "8",
+            value: "0",
             unit: "días",
-            detail: "Tanda: 24 pollitos",
-            icon: <Timer className="text-blue-600" />,
+            detail: "Cargando...",
+            icon: <Timer className="text-blue-600" size={20} />,
             bgColor: "bg-blue-100",
         },
         {
             title: "Cosecha Plátanos",
-            value: "12",
+            value: "0",
             unit: "racimos",
-            detail: "Listos para corte lunes",
-            icon: <Leaf className="text-green-600" />,
+            detail: "Cargando...",
+            icon: <Leaf className="text-green-600" size={20} />,
             bgColor: "bg-green-100",
         },
         {
             title: "Ventas Semanales",
-            value: "RD$ 4,500",
+            value: "RD$ 0",
             unit: "",
-            detail: "3 colmados pendientes",
-            icon: <TrendingUp className="text-purple-600" />,
+            detail: "Calculando...",
+            icon: <TrendingUp className="text-purple-600" size={20} />,
             bgColor: "bg-purple-100",
         },
-    ];
+    ]);
+
+    useEffect(() => {
+        const fetchStats = async () => {
+            try {
+                // 1. Huevos (inventory)
+                const { data: eggsData } = await supabase
+                    .from('productos')
+                    .select('stock_actual')
+                    .eq('nombre', 'Huevos')
+                    .single();
+
+                const eggsStock = eggsData?.stock_actual || 0;
+
+                // 2. Next Hatching
+                const { data: incubationData } = await supabase
+                    .from('lotes_incubacion')
+                    .select('fecha_inicio')
+                    .eq('estado', 'En progreso')
+                    .order('fecha_inicio', { ascending: true })
+                    .limit(1);
+
+                let daysToHatch = 0;
+                let hatchDetail = "No hay lotes";
+                if (incubationData && incubationData.length > 0) {
+                    const startDate = new Date(incubationData[0].fecha_inicio);
+                    const hatchDate = new Date(startDate);
+                    hatchDate.setDate(startDate.getDate() + 21);
+
+                    const today = new Date();
+                    const diffTime = Math.abs(hatchDate.getTime() - today.getTime());
+                    daysToHatch = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                    hatchDetail = `Fecha est: ${hatchDate.toLocaleDateString()}`;
+                }
+
+                // 3. Weekly Sales
+                const startOfWeek = new Date();
+                startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
+
+                const { data: salesData } = await supabase
+                    .from('ventas')
+                    .select('monto_total')
+                    .gte('fecha_venta', startOfWeek.toISOString());
+
+                const totalSales = salesData?.reduce((acc: number, curr: any) => acc + Number(curr.monto_total), 0) || 0;
+
+                // Update state
+                setStats(prev => [
+                    {
+                        ...prev[0],
+                        value: eggsStock.toString(),
+                        detail: `${(eggsStock / 30).toFixed(1)} cartones`
+                    },
+                    {
+                        ...prev[1],
+                        value: daysToHatch.toString(),
+                        detail: hatchDetail
+                    },
+                    {
+                        ...prev[2],
+                        value: "12", // Mock for now as schema doesn't support 'future harvest' well yet
+                        detail: "Listos para corte"
+                    },
+                    {
+                        ...prev[3],
+                        value: `RD$ ${totalSales.toLocaleString()}`,
+                        detail: `${salesData?.length || 0} ventas esta semana`
+                    }
+                ]);
+
+            } catch (error) {
+                console.error("Error fetching dashboard stats:", error);
+            }
+        };
+
+        fetchStats();
+    }, []);
 
     return (
         <>
@@ -49,29 +126,12 @@ const Dashboard = () => {
                 </header>
 
                 {/* Grid de Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <StatGrid>
                     {stats.map((stat, index) => (
-                        <div key={index} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className={`${stat.bgColor} p-3 rounded-xl`}>
-                                    {stat.icon}
-                                </div>
-                                <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                                    {stat.title}
-                                </span>
-                            </div>
-
-                            <div className="flex items-baseline gap-2">
-                                <h2 className="text-3xl font-bold text-slate-800">{stat.value}</h2>
-                                <span className="text-sm text-slate-500 font-medium">{stat.unit}</span>
-                            </div>
-
-                            <p className="mt-2 text-sm text-slate-400 border-t pt-2 border-slate-50 mt-4 italic">
-                                {stat.detail}
-                            </p>
-                        </div>
+                        <StatCard key={index} {...stat} />
                     ))}
-                </div>
+                </StatGrid>
+
 
                 {/* Sección de Acción Rápida */}
                 <div className="mt-10 bg-slate-900 rounded-2xl p-6 text-white flex flex-col md:flex-row items-center justify-between">

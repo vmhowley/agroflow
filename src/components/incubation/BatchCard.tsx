@@ -1,3 +1,4 @@
+
 export const BatchCard = ({ batch }: { batch: any }) => {
     const progress = Math.min((batch.currentDay / 21) * 100, 100);
 

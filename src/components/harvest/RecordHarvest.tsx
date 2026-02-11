@@ -1,19 +1,85 @@
 import React, { useState } from 'react';
 import { Egg, Leaf, Save, X } from 'lucide-react';
+import { supabase } from '../../services/supabase';
 
 const RecordHarvest = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }) => {
     const [tab, setTab] = useState<'avicola' | 'agricola'>('avicola');
     const [eggs, setEggs] = useState('');
-    const [destination, setDestination] = useState('');
+    const [destination, setDestination] = useState('Venta (Colmados)');
     const [product, setProduct] = useState('');
     const [quantity, setQuantity] = useState('');
     const [isReady, setIsReady] = useState(false);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // Aquí luego llamarás a la API
-        console.log('Guardando:', { eggs, destination, product, quantity, isReady });
-        onClose(); // Cierra el modal al guardar
+
+        try {
+            if (tab === 'avicola') {
+                const { data: eggProduct, error: fetchError } = await supabase
+                    .from('productos')
+                    .select('id, stock_actual')
+                    .eq('nombre', 'Huevos')
+                    .single();
+
+                if (fetchError) {
+                    console.error("Error fetching 'Huevos':", fetchError);
+                    alert("Error: No se encontró el producto 'Huevos' en la base de datos. Por favor ejecuta seed.sql.");
+                    return;
+                }
+
+                if (eggProduct) {
+                    const { error: insertError } = await supabase.from('cosechas').insert({
+                        producto_id: eggProduct.id,
+                        cantidad: Number(eggs),
+                        destino: destination,
+                        fecha: new Date().toISOString()
+                    });
+                    if (insertError) console.error("Insert Error", insertError);
+
+                    // Update stock
+                    await supabase.from('productos').update({
+                        stock_actual: Number(eggProduct.stock_actual) + Number(eggs)
+                    }).eq('id', eggProduct.id);
+                }
+
+            } else {
+                // Agricola
+                const { data: agriProduct, error: fetchError } = await supabase
+                    .from('productos')
+                    .select('id, stock_actual')
+                    .eq('nombre', product)
+                    .single();
+
+                if (fetchError) {
+                    console.error("Error fetching product:", product, fetchError);
+                    alert(`Error: No se encontró el producto '${product}'. Asegúrate de haber ejecutado seed.sql.`);
+                    return;
+                }
+
+                if (agriProduct) {
+                    await supabase.from('cosechas').insert({
+                        producto_id: agriProduct.id,
+                        cantidad: Number(quantity),
+                        destino: 'Venta', // Default for agricola
+                        fecha: new Date().toISOString()
+                    });
+
+                    // Update stock
+                    await supabase.from('productos').update({
+                        stock_actual: Number(agriProduct.stock_actual) + Number(quantity)
+                    }).eq('id', agriProduct.id);
+                }
+            }
+
+            setEggs('');
+            setQuantity('');
+            onClose();
+            // Optional: Trigger refresh?
+
+        } catch (error) {
+            console.error("Error saving harvest:", error);
+            alert("Error al guardar la cosecha. Revisa la consola.");
+        }
     };
 
     if (!isOpen) return null;
@@ -27,13 +93,13 @@ const RecordHarvest = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
                         onClick={() => setTab('avicola')}
                         className={`flex-1 py-4 flex items-center justify-center gap-2 font-bold transition-colors ${tab === 'avicola' ? 'bg-amber-50 text-amber-600 border-b-2 border-amber-600' : 'text-slate-400'}`}
                     >
-                        <Egg size={20} /> Avícola
+                        <Egg size={20} /> Entrada de Huevos
                     </button>
                     <button
                         onClick={() => setTab('agricola')}
                         className={`flex-1 py-4 flex items-center justify-center gap-2 font-bold transition-colors ${tab === 'agricola' ? 'bg-green-50 text-green-600 border-b-2 border-green-600' : 'text-slate-400'}`}
                     >
-                        <Leaf size={20} /> Agrícola
+                        <Leaf size={20} /> Cosecha de Víveres
                     </button>
                 </div>
 
@@ -48,9 +114,9 @@ const RecordHarvest = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 mb-1">Destino</label>
                                 <select className="w-full p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-amber-500 outline-none" value={destination} onChange={(e) => setDestination(e.target.value)}>
-                                    <option>Venta (Colmados)</option>
-                                    <option>Incubadora (Fértiles)</option>
-                                    <option>Consumo Familiar</option>
+                                    <option value="Venta">Venta (Colmados)</option>
+                                    <option value="Incubadora">Incubadora (Fértiles)</option>
+                                    <option value="Consumo">Consumo Familiar</option>
                                 </select>
                             </div>
                         </div>

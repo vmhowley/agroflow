@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #13ec13;
+  --color-primary-dark: #0fae0f;
+
+  /* Forzamos un fondo más claro y tarjetas más blancas para el modo claro */
+  --color-background-light: #f0f2f0; 
+  --color-card-light: #ffffff;
+  
+  --color-neutral-light: #e5e7eb; /* Un gris más estándar para bordes */
+  
+  --font-display: "Manrope", sans-serif;
+}
